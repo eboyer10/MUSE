@@ -34,6 +34,8 @@ Draw with a mouse or a finger. For keyboard drawing, focus the canvas and use th
 
 Open **Effects** to adjust **Brush width** from 15% to 150%. The default is 100%. The width applies to new strokes and carries through to PNG exports.
 
+Select **Surprise me** to replace the canvas with a new composition drawn in the current world's brush style. Draw over it, export it, or undo the generation in one step to restore your previous drawing.
+
 Each world keeps its own drawing while you switch worlds or toggle light and dark mode. Reloading the page starts a new session and clears those drawings. Save a PNG to keep a copy. The original demo track and locally selected audio can animate the brush details. Audio files stay on your device.
 
 `src/world.js` tracks strokes and undo history and `src/world-brushes.js` paints them. `src/audio.js` manages the shared audio player and analyser. Homepage and thumbnail artwork remain in `assets/` alongside the original generated scenes.
@@ -43,3 +45,5 @@ Each world keeps its own drawing while you switch worlds or toggle light and dar
 Both builds and the audio fixture test passed. Chromium checks at 1440×900 and a touch-emulated 375×812 covered the four brush styles, drawing with pointer and keyboard, undo and clear, theme switching, drawing retention across routes, ambient playback, and a 4096×2560 PNG export. The standalone HTML also ran with networking disabled.
 
 The brush width check compared fresh strokes at 15% and 100% in all four worlds. It verified keyboard adjustment, unchanged existing marks, and matching stroke widths in the Flow PNG export.
+
+The composition check generated five distinct results per world, restored previous drawings with Undo, and verified touch controls at 320px and 375px in both browser builds.

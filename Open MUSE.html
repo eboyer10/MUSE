@@ -114,7 +114,14 @@ h1 { font: italic 400 clamp(22px, 2.1vw, 36px)/1.2 var(--serif); margin: 0 0 32p
 .world::after { content: ''; background: linear-gradient(transparent 28%, #24172cc9); }
 .world:focus-visible { outline-color: #60334e; }
 .world span { z-index: 1; padding: 0 5px 7%; text-align: center; text-transform: uppercase; letter-spacing: .37em; font-size: clamp(11px, 1.1vw, 19px); }
-.studio { height: 100vh; height: 100dvh; position: relative; overflow: hidden; background: #f4dce2; }
+.studio {
+  --panel-bottom: calc(max(22px, 5.8%, env(safe-area-inset-bottom)) + clamp(68px, 5.8vw, 100px) + 54px);
+  height: 100vh;
+  height: 100dvh;
+  position: relative;
+  overflow: hidden;
+  background: #f4dce2;
+}
 .studio[data-theme="dark"] { background: #140c22; }
 .studio #art { touch-action: none; cursor: crosshair; }
 .studio #art:focus-visible { outline-offset: -4px; }
@@ -137,7 +144,7 @@ h1 { font: italic 400 clamp(22px, 2.1vw, 36px)/1.2 var(--serif); margin: 0 0 32p
   justify-content: space-between;
   gap: 16px;
 }
-.transport, .tools .icon-button {
+.transport, .tools .icon-button, .composition-button {
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: 0 2px 18px var(--glow);
@@ -161,6 +168,24 @@ h1 { font: italic 400 clamp(22px, 2.1vw, 36px)/1.2 var(--serif); margin: 0 0 32p
 .time { font: 11px/1.2 system-ui,sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; padding-inline: 7px; }
 input[type="range"] { accent-color: var(--primary); min-height: 34px; cursor: pointer; }
 #volume { min-width: 31px; width: clamp(31px, 7vw, 120px); }
+.tools { position: relative; }
+.composition-button {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 100px;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.composition-button svg { width: 17px; height: 17px; }
+.composition-button:is(:hover, :focus-visible) { border-color: var(--ink); }
+.composition-button:disabled { cursor: default; }
 .tools .icon-button { width: clamp(44px, 4.15vw, 69px); height: clamp(44px, 4.15vw, 69px); }
 .tools :is(#undo, #clear):disabled { cursor: default; box-shadow: none; opacity: .6; }
 [data-theme="dark"] .tools .icon-button {
@@ -190,7 +215,7 @@ input[type="range"] { accent-color: var(--primary); min-height: 34px; cursor: po
   position: absolute;
   z-index: 3;
   right: 3.2%;
-  bottom: calc(max(22px, 5.8%) + clamp(68px, 5.8vw, 100px));
+  bottom: var(--panel-bottom);
   width: min(325px, 93.6%);
   padding: 17px 20px;
   background: var(--surface);
@@ -199,6 +224,7 @@ input[type="range"] { accent-color: var(--primary); min-height: 34px; cursor: po
   box-shadow: 0 6px 38px var(--glow);
   backdrop-filter: blur(16px);
 }
+.studio .panel:not(.upper) { max-height: calc(100% - var(--panel-bottom) - 20px); overflow-y: auto; }
 .panel.upper { top: 77px; bottom: auto; max-height: calc(100dvh - 89px); overflow-y: auto; }
 .home .panel { position: fixed; }
 .panel h2 { font: 24px var(--serif); margin: 0 0 10px; }
@@ -236,13 +262,14 @@ input[type="range"] { accent-color: var(--primary); min-height: 34px; cursor: po
   .world span { font-size: 15px; }
 }
 @media (max-width: 800px) {
+  .studio { --panel-bottom: calc(max(12px, env(safe-area-inset-bottom)) + 172px); }
   .dock { flex-direction: column-reverse; gap: 9px; bottom: max(12px, env(safe-area-inset-bottom)); }
   .tools { align-self: end; gap: 6px; }
   .transport { align-self: stretch; justify-content: space-between; }
   .track { width: auto; max-width: 31%; }
   #wave { flex: 1; min-width: 20px; max-width: 80px; }
   #volume { width: clamp(32px, 13vw, 75px); }
-  .panel:not(.upper) { left: 3.2%; width: auto; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 118px); }
+  .panel:not(.upper) { left: 3.2%; width: auto; }
 }
 @media (max-width: 374px) {
   .transport { gap: 4px; padding-inline: 7px; }
@@ -704,9 +731,264 @@ function paintStroke(ctx,width,height,world,stroke,view) {
 
 return { paintPaper, paintStroke };
 })();
+modules["world-compositions.js"] = (() => {
+'use strict';
+const palettes = {
+  flow: [
+    [[132,99,221],[225,135,192],[104,166,231],[249,187,154]],
+    [[130,86,195],[235,126,180],[172,151,245],[254,205,160]],
+    [[84,147,215],[155,104,217],[245,147,185],[194,166,251]]
+  ],
+  eden: [
+    [[246,153,142],[245,183,132],[248,211,169],[198,125,169]],
+    [[226,125,154],[248,161,143],[252,205,151],[205,163,189]],
+    [[246,161,135],[235,136,135],[255,209,159],[219,151,181]]
+  ],
+  cosmos: [
+    [[119,131,248],[202,118,235],[109,194,244],[252,160,183]],
+    [[149,133,245],[229,142,205],[106,179,246],[252,178,150]],
+    [[102,142,239],[172,122,243],[119,194,232],[242,149,208]]
+  ],
+  aura: [
+    [[250,188,118],[225,143,217],[171,161,245],[251,222,169]],
+    [[241,179,148],[230,150,205],[181,169,245],[255,222,178]],
+    [[255,198,140],[184,148,232],[219,150,214],[252,214,172]]
+  ]
+};
+
+const tau = Math.PI*2;
+const clamp = (value,min,max) => Math.min(max,Math.max(min,value));
+const mix = (a,b,t) => a+(b-a)*t;
+const arc = t => Math.sin(Math.PI*t);
+
+function randomStream(seed) {
+  let value=seed>>>0;
+  return () => {
+    value=(Math.imul(value,1664525)+1013904223)>>>0;
+    return value/4294967296;
+  };
+}
+
+function pose(t,twist,xRadius,yRadius,shiftX=0,shiftY=0) {
+  const x=Math.cos(t)*xRadius,y=Math.sin(t)*yRadius;
+  return [shiftX+x*Math.cos(twist)-y*Math.sin(twist),shiftY+x*Math.sin(twist)+y*Math.cos(twist)];
+}
+
+function paintFlow({draw,dot,number,portrait,variant}) {
+  const phase=number(-.70,.70);
+  const reverse=number(0,1)<.5?-1:1;
+  const lift=number(-.26,.26);
+  const braid=number(1.1,1.65);
+  const cross=number(.29,.46);
+  const depth=portrait?.26:.225;
+
+  function strand(t,index,lane,scatter=0) {
+    const u=(t-.5)*reverse;
+    const fan=arc(t)**.82;
+    const wave=Math.sin(t*tau+phase+index*.07);
+    const detail=.027*Math.sin(t*tau*braid+phase*2+lane*2)*fan;
+    const curve=variant===1?.56*Math.sin(t*tau-1.3+phase)+.36*Math.sin(t*tau*1.85+phase):
+      variant===2?.76*Math.sin(t*tau*.74+phase)+.24*Math.sin(t*tau*1.52):
+      wave;
+    const spread=(.23+.77*Math.abs(t-cross))*lane;
+    if(portrait)return [.5+u*.61+curve*.155+spread*1.22,
+      .48+u*.45+detail+lane*.63+scatter];
+    return [.5+u*.88+detail,.49+curve*depth+spread+detail+lift*u+scatter];
+  }
+
+  for(let index=0;index<7;index++){
+    const lane=(index-3)*number(.027,.055);
+    draw(t=>strand(t,index,lane),number(.40,.91),index%4,67);
+  }
+  for(let index=0;index<4;index++){
+    const lane=number(-.12,.12);
+    const swing=number(-.105,.105);
+    draw(t=>strand(t,index-1,lane,swing*arc(t)),number(.26,.69),(index+1)%4,55);
+  }
+  for(let index=0;index<3;index++){
+    const u=number(.26,.82);
+    const [x,y]=strand(u,index,number(-.10,.10),number(-.08,.08));
+    dot(x,y,number(.21,.42),index+1);
+  }
+}
+
+function paintEden({draw,dot,number,portrait,variant}) {
+  const bend=number(-.12,.12);
+  const center=.5+number(-.067,.067);
+  const landing=portrait?.73:.81;
+  const offset=number(-.062,.062);
+  const stems=[];
+
+  if(variant===1) {
+    const centerY=.47+offset*.5;
+    for(const side of [-1,1]){
+      const length=number(2.10,2.44);
+      const sweep=t=>pose(Math.PI/2-side*(.08+t*length),bend,
+        .35+.026*Math.sin(t*tau+side),.27,center,centerY);
+      draw(sweep,number(.70,1.04),side>0?1:0,74);
+      for(let index=0;index<4;index++){
+        const [x,y]=sweep(.34+index*.17);
+        dot(x+side*number(.010,.034),y+number(-.018,.018),number(.56,1.05),index%4);
+      }
+      const [x,y]=sweep(.99);
+      draw(t=>[x+side*(t*.085+arc(t)*.03),y-t*.115],number(.34,.57),side>0?2:3,30);
+    }
+    dot(center+number(-.033,.033),centerY+.269,1.14,2);
+    return;
+  }
+
+  for(let index=0;index<8;index++){
+    const lane=(index-3.5)/3.5;
+    const side=Math.sign(lane);
+    const endX=center+lane*.39+number(-.031,.031);
+    const endY=(variant===2?.23+Math.abs(Math.abs(lane)-.66)*.16:.19+Math.abs(lane)*.26)+number(-.058,.070);
+    const startX=center+lane*.11+(variant===2?side*.115:0)+number(-.022,.022);
+    const startY=landing+number(-.050,.033);
+    const curl=number(-.09,.09)+bend+lane*.062;
+    const path=t=>[mix(startX,endX,t**.86)+curl*arc(t)+.025*lane*Math.sin(t*tau),
+      mix(startY,endY,t)+offset*arc(t)+.037*lane*Math.sin(t*tau*.83)];
+    draw(path,number(.53,.94),index%4,52);
+    stems.push({point:path(.965),color:index%4,size:number(.78,1.28)});
+  }
+  for(const {point:[x,y],color,size} of stems)dot(x,y,size,color);
+  for(let index=0;index<4;index++){
+    const side=index%2?1:-1;
+    const x=center+side*number(.18,.39);
+    const y=number(.26,.59);
+    dot(x,y,number(.17,.32),index%4);
+  }
+}
+
+function paintCosmos({draw,dot,number,portrait,variant}) {
+  const centerX=.5+number(-.048,.048);
+  const centerY=.46+number(-.042,.049);
+  const twist=number(-.25,.25)*(variant===0?-1:1);
+  const hand=number(0,1)<.5?-1:1;
+  const width=portrait?.34:.435;
+  const height=portrait?.23:.183;
+  const phase=number(-.65,.65);
+  for(let index=0;index<6;index++){
+    const lane=(index-2.5)*number(.026,.048);
+    const gap=number(.008,.19);
+    draw(t=>{
+      const u=mix(gap*.65,1-gap*.55,t);
+      if(variant===1){
+        const arm=index%2*Math.PI;
+        const radius=.16+.79*u;
+        const turn=phase+arm+hand*(u*4.42+lane*2);
+        const [x,y]=pose(turn,twist,width*radius,height*radius,centerX,centerY);
+        return [x,y+lane*arc(t)*.66];
+      }
+      if(variant===2) {
+        const current=Math.sin(u*tau*1.15+phase)*height*.75;
+        return [centerX+(u-.5)*width*2,centerY+current+lane+(u-.5)*hand*.27];
+      }
+      const wind=Math.sin(u*tau*.78+phase+index*.13)*height;
+      const arch=Math.cos(u*tau*1.2+phase*.5)*.065*arc(t);
+      return [centerX+(u-.5)*width*2,centerY+wind+arch+lane+(u-.5)*hand*.19];
+    },number(.37,1.17),(index+variant)%4,62);
+  }
+  for(let index=0;index<3;index++){
+    const start=number(-2.73,-1.0)+index*.83;
+    const length=number(2.24,3.84);
+    const radius=number(.64,.95);
+    draw(t=>{
+      const [x,y]=pose(start+t*length,twist,width*radius,height*radius,centerX,centerY);
+      return [x,y+.034*Math.sin(t*tau+phase)];
+    },number(.14,.36),index%4,58);
+  }
+  for(let index=0;index<15;index++){
+    const angle=number(0,tau);
+    const radius=number(.42,1.11);
+    const [x,y]=pose(angle,twist,width*radius,(height+.078)*radius,centerX,centerY);
+    dot(x,y,number(.17,.48),index%4);
+  }
+  dot(centerX+width*.21,centerY-height*.53,number(.75,1.07),3);
+}
+
+function paintAura({draw,dot,number,portrait,variant}) {
+  const centerX=.5+number(-.056,.056);
+  const centerY=.48+number(-.032,.045);
+  const turn=number(-.32,.32);
+  const spread=portrait?.37:.32;
+  const ascent=portrait?.25:.30;
+  const lobes=variant===1?7:variant===2?6:5;
+  const rootY=variant===1?centerY+.15:centerY;
+
+  for(let layer=0;layer<2;layer++){
+    const radius=1-layer*.29;
+    for(let index=0;index<lobes;index++){
+      const axis=(index/lobes)*tau+turn+layer*.31;
+      const fan=number(.70,1.04);
+      draw(t=>{
+        const petal=arc(t)**.76;
+        if(variant===1) {
+          const angle=-Math.PI+index/(lobes-1)*Math.PI+(t-.5)*1.25+turn*.30;
+          return [centerX+Math.cos(angle)*spread*radius*petal*fan,
+            rootY+Math.sin(angle)*ascent*radius*petal*fan*1.32];
+        }
+        if(variant===2) {
+          const reach=(.11+.89*t)**.83;
+          const swirl=axis+t*2.70;
+          return [centerX+Math.cos(swirl)*spread*radius*reach*fan,
+            centerY+Math.sin(swirl)*ascent*radius*reach*fan];
+        }
+        const angle=axis+(t-.5)*1.35;
+        return [centerX+Math.cos(angle)*spread*radius*petal*fan,
+          centerY+Math.sin(angle)*ascent*radius*petal*fan];
+      },number(.27,.56),layer?index%4:(index+1)%4,57);
+    }
+  }
+  for(let index=0;index<3;index++){
+    const curve=turn+index*.64;
+    const radius=.84+index*.10;
+    const offset=number(-.12,.32);
+    draw(t=>pose(t*tau+offset,curve,spread*radius,ascent*radius*(.62+index*.07),centerX,centerY),
+      number(.17,.36),index%4,65);
+  }
+  for(let index=0;index<5;index++){
+    const point=pose(index/5*tau+turn,turn,spread*1.02,ascent*.98,centerX,centerY);
+    dot(...point,number(.24,.53),index%4);
+  }
+  dot(centerX,rootY,number(1.08,1.34),0);
+}
+
+const worlds={flow:paintFlow,eden:paintEden,cosmos:paintCosmos,aura:paintAura};
+
+function composeWorld(world,seed,aspect) {
+  const paint=worlds[world];
+  if(!paint)return [];
+  const random=randomStream(seed);
+  const number=(min,max)=>mix(min,max,random());
+  const variant=(seed>>>0)%palettes[world].length;
+  const colors=palettes[world][variant];
+  const strokes=[];
+  const point=(x,y,pressure)=>({x:clamp(x,.035,.965),y:clamp(y,.09,.85),pressure});
+  const brush=(points,width,color)=>{
+    strokes.push({points,width,color:colors[color%colors.length],seed:random(),palette:0});
+  };
+  function draw(path,width,color,count){
+    const base=number(.53,.75);
+    const points=Array.from({length:count},(_,index)=>{
+      const t=index/(count-1);
+      const [x,y]=path(t);
+      return point(x,y,clamp(base-.24+arc(t)*.34+.13*Math.sin(t*tau*1.6),.28,1));
+    });
+    brush(points,width,color);
+  }
+  function dot(x,y,width,color) {
+    brush([point(x,y,number(.51,.87))],width,color);
+  }
+  paint({draw,dot,number,variant,portrait:aspect<.88});
+  return strokes;
+}
+
+return { composeWorld };
+})();
 modules["world.js"] = (() => {
 'use strict';
 const { paintPaper,paintStroke } = modules["world-brushes.js"];
+const { composeWorld } = modules["world-compositions.js"];
 
 const drawings=new Map();
 const exportEdge=4096;
@@ -885,6 +1167,13 @@ function createWorld(canvas, {
     refresh();
   }
 
+  function replaceDrawing(strokes){
+    drawing.history.push({kind:'replace',strokes:drawing.strokes,time:drawing.time});
+    drawing.strokes=strokes;
+    drawing.time=0;
+    changed();
+  }
+
   animation=requestAnimationFrame(tick);
   return {
     state, refresh,
@@ -939,7 +1228,7 @@ function createWorld(canvas, {
       endStroke();
       const action=drawing.history.pop();
       if(!action)return;
-      if(action.kind==='clear'){
+      if(action.kind==='replace'){
         drawing.strokes=action.strokes;
         drawing.time=action.time;
       } else {
@@ -949,11 +1238,19 @@ function createWorld(canvas, {
     },
     clear(){
       endStroke();
-      if(!drawing.strokes.length)return;
-      drawing.history.push({kind:'clear',strokes:drawing.strokes,time:drawing.time});
-      drawing.strokes=[];
-      drawing.time=0;
-      changed();
+      if(drawing.strokes.length)replaceDrawing([]);
+    },
+    generate(){
+      if(!pen)return false;
+      const seed=drawing.compositionSeed??Math.floor(Math.random()*4294967296);
+      const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight);
+      const marks=composeWorld(world,seed,aspect);
+      if(!marks.length)return false;
+      // This odd increment cycles the seeds and changes the layout on every click.
+      drawing.compositionSeed=(seed+0x9e3779bb)>>>0;
+      endStroke();
+      replaceDrawing(marks.map(mark=>({...mark,id:drawing.nextId++,born:-1.65,closed:true})));
+      return true;
     },
     capture(){
       if(!pen)return Promise.reject(Error('Artwork export is unavailable in this browser.'));
@@ -1106,6 +1403,7 @@ const paths={
   energy:'M4 9l8-5 8 5-8 5z M4 13l8 5 8-5M4 17l8 5 8-5',
   undo:'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3',
   clear:'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5',
+  sparkle:'M11 2 13.6 8.4 20 11l-6.4 2.6L11 20l-2.6-6.4L2 11l6.4-2.6L11 2ZM19 16v6m-3-3h6',
   save:'M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4',
   arrow:'M4 12h15m-6-5 6 5-6 5',chevron:'m6 9 6 6 6-6'
 };
@@ -1145,7 +1443,8 @@ const readyRoute=()=>{
   const canvas='<canvas id="art" '+(studio?'tabindex="0" role="img" aria-label="'+world.label+' artwork" aria-describedby="brush-guide"':'aria-hidden="true"')+'></canvas><p class="fallback" hidden>Static artwork preview</p>';
   if(studio) {
     const guidance='<span class="sr-only" id="brush-guide">Use the arrow keys to position the brush. Press Space to make a mark. Press Enter to start or finish a stroke.</span><p class="draw-hint" aria-hidden="true" hidden><span class="pointer-hint">Drag to draw. Tap to make a mark.</span><span class="keyboard-hint">Arrow keys move. Space makes a mark. Enter starts or ends a stroke.</span></p><div class="brush-marker" hidden aria-hidden="true"></div>';
-    const edits=button('undo','Undo drawing change','id="undo" aria-keyshortcuts="Control+Z Meta+Z" disabled')+
+    const edits='<button type="button" class="composition-button" id="surprise" disabled>'+icon('sparkle')+'<span>Surprise me</span></button>'+
+      button('undo','Undo drawing change','id="undo" aria-keyshortcuts="Control+Z Meta+Z" disabled')+
       button('clear','Clear drawing','id="clear" disabled');
     app.innerHTML=canvas+header+guidance+'<footer class="dock" aria-label="'+world.label+' controls"><div class="transport">'+button('play','Play','id="play"')+'<div class="track"><span>'+world.label+'</span><small id="track"></small></div><canvas id="wave" width="220" height="44" aria-hidden="true"></canvas><span class="time" id="time" aria-label="Playback time">0:00 / –:––</span>'+button('volume','Mute','id="mute" aria-pressed="false"')+'<input id="volume" type="range" aria-label="Volume" min="0" max="1" step=".01"></div><div class="tools">'+edits+['effects','color','energy'].map(name=>button(name,name[0].toUpperCase()+name.slice(1),'data-panel="'+name+'" aria-expanded="false" aria-controls="panel"')).join('')+button('save','Save artwork','id="save"')+'</div></footer>'+panel;
   } else {
@@ -1157,13 +1456,14 @@ const readyRoute=()=>{
   const status=$('#status');
   const lifecycle=new AbortController();
   const listen=(node,event,handler,options={})=>node?.addEventListener(event,handler,{...options,signal:lifecycle.signal});
-  const undo=$('#undo'), clear=$('#clear'), hint=$('.draw-hint');
+  const undo=$('#undo'), clear=$('#clear'), surprise=$('#surprise'), hint=$('.draw-hint');
   let routeRenderer;
   function syncDrawing() {
     if(!studio||lifecycle.signal.aborted)return;
     const available=!app.classList.contains('static');
     undo.disabled=!available||!routeRenderer?.canUndo;
     clear.disabled=!available||!routeRenderer?.hasStrokes;
+    surprise.disabled=!available||typeof routeRenderer?.generate!=='function';
     hint.hidden=!available||Boolean(routeRenderer?.hasStrokes);
   }
   const renderOptions={
@@ -1235,6 +1535,7 @@ const readyRoute=()=>{
     if(target.id==='mute') {player.element.muted=!player.element.muted;updateAudio();}
     if(target.id==='pick') $('#file').click();
     if(target.id==='demo') {player.demo();await player.toggle();updateAudio();}
+    if(target===surprise&&!surprise.disabled&&routeRenderer.generate())announce('Composition created.');
     if(target.id==='undo'&&renderer.canUndo) {
       renderer.undo();
       if(undo.disabled)art.focus({preventScroll:true});

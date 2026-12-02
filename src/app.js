@@ -15,6 +15,7 @@ const paths={
   energy:'M4 9l8-5 8 5-8 5z M4 13l8 5 8-5M4 17l8 5 8-5',
   undo:'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3',
   clear:'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5',
+  sparkle:'M11 2 13.6 8.4 20 11l-6.4 2.6L11 20l-2.6-6.4L2 11l6.4-2.6L11 2ZM19 16v6m-3-3h6',
   save:'M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4',
   arrow:'M4 12h15m-6-5 6 5-6 5',chevron:'m6 9 6 6 6-6'
 };
@@ -54,7 +55,8 @@ const readyRoute=()=>{
   const canvas='<canvas id="art" '+(studio?'tabindex="0" role="img" aria-label="'+world.label+' artwork" aria-describedby="brush-guide"':'aria-hidden="true"')+'></canvas><p class="fallback" hidden>Static artwork preview</p>';
   if(studio) {
     const guidance='<span class="sr-only" id="brush-guide">Use the arrow keys to position the brush. Press Space to make a mark. Press Enter to start or finish a stroke.</span><p class="draw-hint" aria-hidden="true" hidden><span class="pointer-hint">Drag to draw. Tap to make a mark.</span><span class="keyboard-hint">Arrow keys move. Space makes a mark. Enter starts or ends a stroke.</span></p><div class="brush-marker" hidden aria-hidden="true"></div>';
-    const edits=button('undo','Undo drawing change','id="undo" aria-keyshortcuts="Control+Z Meta+Z" disabled')+
+    const edits='<button type="button" class="composition-button" id="surprise" disabled>'+icon('sparkle')+'<span>Surprise me</span></button>'+
+      button('undo','Undo drawing change','id="undo" aria-keyshortcuts="Control+Z Meta+Z" disabled')+
       button('clear','Clear drawing','id="clear" disabled');
     app.innerHTML=canvas+header+guidance+'<footer class="dock" aria-label="'+world.label+' controls"><div class="transport">'+button('play','Play','id="play"')+'<div class="track"><span>'+world.label+'</span><small id="track"></small></div><canvas id="wave" width="220" height="44" aria-hidden="true"></canvas><span class="time" id="time" aria-label="Playback time">0:00 / –:––</span>'+button('volume','Mute','id="mute" aria-pressed="false"')+'<input id="volume" type="range" aria-label="Volume" min="0" max="1" step=".01"></div><div class="tools">'+edits+['effects','color','energy'].map(name=>button(name,name[0].toUpperCase()+name.slice(1),'data-panel="'+name+'" aria-expanded="false" aria-controls="panel"')).join('')+button('save','Save artwork','id="save"')+'</div></footer>'+panel;
   } else {
@@ -66,13 +68,14 @@ const readyRoute=()=>{
   const status=$('#status');
   const lifecycle=new AbortController();
   const listen=(node,event,handler,options={})=>node?.addEventListener(event,handler,{...options,signal:lifecycle.signal});
-  const undo=$('#undo'), clear=$('#clear'), hint=$('.draw-hint');
+  const undo=$('#undo'), clear=$('#clear'), surprise=$('#surprise'), hint=$('.draw-hint');
   let routeRenderer;
   function syncDrawing() {
     if(!studio||lifecycle.signal.aborted)return;
     const available=!app.classList.contains('static');
     undo.disabled=!available||!routeRenderer?.canUndo;
     clear.disabled=!available||!routeRenderer?.hasStrokes;
+    surprise.disabled=!available||typeof routeRenderer?.generate!=='function';
     hint.hidden=!available||Boolean(routeRenderer?.hasStrokes);
   }
   const renderOptions={
@@ -144,6 +147,7 @@ const readyRoute=()=>{
     if(target.id==='mute') {player.element.muted=!player.element.muted;updateAudio();}
     if(target.id==='pick') $('#file').click();
     if(target.id==='demo') {player.demo();await player.toggle();updateAudio();}
+    if(target===surprise&&!surprise.disabled&&routeRenderer.generate())announce('Composition created.');
     if(target.id==='undo'&&renderer.canUndo) {
       renderer.undo();
       if(undo.disabled)art.focus({preventScroll:true});

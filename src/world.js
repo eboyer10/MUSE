@@ -1,4 +1,5 @@
 import {paintPaper,paintStroke} from './world-brushes.js';
+import {composeWorld} from './world-compositions.js';
 
 const drawings=new Map();
 const exportEdge=4096;
@@ -177,6 +178,13 @@ export function createWorld(canvas, {
     refresh();
   }
 
+  function replaceDrawing(strokes){
+    drawing.history.push({kind:'replace',strokes:drawing.strokes,time:drawing.time});
+    drawing.strokes=strokes;
+    drawing.time=0;
+    changed();
+  }
+
   animation=requestAnimationFrame(tick);
   return {
     state, refresh,
@@ -231,7 +239,7 @@ export function createWorld(canvas, {
       endStroke();
       const action=drawing.history.pop();
       if(!action)return;
-      if(action.kind==='clear'){
+      if(action.kind==='replace'){
         drawing.strokes=action.strokes;
         drawing.time=action.time;
       } else {
@@ -241,11 +249,19 @@ export function createWorld(canvas, {
     },
     clear(){
       endStroke();
-      if(!drawing.strokes.length)return;
-      drawing.history.push({kind:'clear',strokes:drawing.strokes,time:drawing.time});
-      drawing.strokes=[];
-      drawing.time=0;
-      changed();
+      if(drawing.strokes.length)replaceDrawing([]);
+    },
+    generate(){
+      if(!pen)return false;
+      const seed=drawing.compositionSeed??Math.floor(Math.random()*4294967296);
+      const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight);
+      const marks=composeWorld(world,seed,aspect);
+      if(!marks.length)return false;
+      // This odd increment cycles the seeds and changes the layout on every click.
+      drawing.compositionSeed=(seed+0x9e3779bb)>>>0;
+      endStroke();
+      replaceDrawing(marks.map(mark=>({...mark,id:drawing.nextId++,born:-1.65,closed:true})));
+      return true;
     },
     capture(){
       if(!pen)return Promise.reject(Error('Artwork export is unavailable in this browser.'));
