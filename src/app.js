@@ -13,6 +13,8 @@ const paths={
   effects:'M4 20l12-12 3 3L7 23z M13 11l3 3m3-12v4m-2-2h4M7 3v6M4 6h6',
   color:'M19 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM11 14a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM21 17a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
   energy:'M4 9l8-5 8 5-8 5z M4 13l8 5 8-5M4 17l8 5 8-5',
+  undo:'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3',
+  clear:'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5',
   save:'M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4',
   arrow:'M4 12h15m-6-5 6 5-6 5',chevron:'m6 9 6 6 6-6'
 };
@@ -50,7 +52,10 @@ const readyRoute=()=>{
   const panel='<section id="panel" class="panel" aria-label="Controls" hidden></section><input id="file" type="file" accept="audio/*,.mp3,.wav" hidden><p id="status" class="status" role="status"></p>';
   const canvas='<canvas id="art" '+(studio?'tabindex="0" role="img" aria-label="'+world.label+' artwork" aria-describedby="brush-guide"':'aria-hidden="true"')+'></canvas><p class="fallback" hidden>Static artwork preview</p>';
   if(studio) {
-    app.innerHTML=canvas+header+'<span class="sr-only" id="brush-guide">Arrow keys move the brush. Space creates a pulse. Enter starts or stops shaping.</span><div class="brush-marker" hidden aria-hidden="true"></div><footer class="dock" aria-label="'+world.label+' controls"><div class="transport">'+button('play','Play','id="play"')+'<div class="track"><span>'+world.label+'</span><small id="track"></small></div><canvas id="wave" width="220" height="44" aria-hidden="true"></canvas><span class="time" id="time" aria-label="Playback time">0:00 / –:––</span>'+button('volume','Mute','id="mute" aria-pressed="false"')+'<input id="volume" type="range" aria-label="Volume" min="0" max="1" step=".01"></div><div class="tools">'+['effects','color','energy'].map(name=>button(name,name[0].toUpperCase()+name.slice(1),'data-panel="'+name+'" aria-expanded="false" aria-controls="panel"')).join('')+button('save','Save artwork','id="save"')+'</div></footer>'+panel;
+    const guidance='<span class="sr-only" id="brush-guide">Use the arrow keys to position the brush. Press Space to make a mark. Press Enter to start or finish a stroke.</span><p class="draw-hint" aria-hidden="true" hidden><span class="pointer-hint">Drag to draw. Tap to make a mark.</span><span class="keyboard-hint">Arrow keys move. Space makes a mark. Enter starts or ends a stroke.</span></p><div class="brush-marker" hidden aria-hidden="true"></div>';
+    const edits=button('undo','Undo drawing change','id="undo" aria-keyshortcuts="Control+Z Meta+Z" disabled')+
+      button('clear','Clear drawing','id="clear" disabled');
+    app.innerHTML=canvas+header+guidance+'<footer class="dock" aria-label="'+world.label+' controls"><div class="transport">'+button('play','Play','id="play"')+'<div class="track"><span>'+world.label+'</span><small id="track"></small></div><canvas id="wave" width="220" height="44" aria-hidden="true"></canvas><span class="time" id="time" aria-label="Playback time">0:00 / –:––</span>'+button('volume','Mute','id="mute" aria-pressed="false"')+'<input id="volume" type="range" aria-label="Volume" min="0" max="1" step=".01"></div><div class="tools">'+edits+['effects','color','energy'].map(name=>button(name,name[0].toUpperCase()+name.slice(1),'data-panel="'+name+'" aria-expanded="false" aria-controls="panel"')).join('')+button('save','Save artwork','id="save"')+'</div></footer>'+panel;
   } else {
     const cards=worlds.map(({id,label})=>'<a href="'+routeHref(id)+'" class="world"><img src="'+asset(id+'.webp')+'" alt=""><span>'+label+'</span></a>').join('');
     app.innerHTML=header+'<div class="hero">'+canvas+'<div class="lockup">'+logo()+'<p class="tagline">Create what you feel</p><span class="rule"></span><h1>A creative space for feeling and imagination.</h1><a class="begin" href="'+routeHref('flow')+'">Begin the experience '+icon('arrow')+'</a><a class="explore" href="'+routeHref('worlds')+'">Explore the worlds '+icon('chevron')+'</a></div></div><section id="worlds" aria-label="Worlds">'+cards+'</section>'+panel;
@@ -60,14 +65,25 @@ const readyRoute=()=>{
   const status=$('#status');
   const lifecycle=new AbortController();
   const listen=(node,event,handler,options={})=>node?.addEventListener(event,handler,{...options,signal:lifecycle.signal});
+  const undo=$('#undo'), clear=$('#clear'), hint=$('.draw-hint');
+  let routeRenderer;
+  function syncDrawing() {
+    if(!studio||lifecycle.signal.aborted)return;
+    const available=!app.classList.contains('static');
+    undo.disabled=!available||!routeRenderer?.canUndo;
+    clear.disabled=!available||!routeRenderer?.hasStrokes;
+    hint.hidden=!available||Boolean(routeRenderer?.hasStrokes);
+  }
   const renderOptions={
     world:world?.id??'home',
     asset,
     bands:studio?()=>measured:undefined,
-    fallback:active=>{app.classList.toggle('static',active);$('.fallback').hidden=!active;}
+    onChange:syncDrawing,
+    fallback:active=>{app.classList.toggle('static',active);$('.fallback').hidden=!active;syncDrawing();}
   };
-  renderer=createWorld(art,renderOptions);
+  renderer=routeRenderer=createWorld(art,renderOptions);
   Object.assign(renderer.state,artworkSettings,{dark:studio&&theme==='dark'});
+  syncDrawing();
   let observer, animation, trigger, activePanel, clearStatus, previousError='';
   function announce(message) {
     status.textContent=message;
@@ -119,6 +135,16 @@ const readyRoute=()=>{
     if(target.id==='mute') {player.element.muted=!player.element.muted;updateAudio();}
     if(target.id==='pick') $('#file').click();
     if(target.id==='demo') {player.demo();await player.toggle();updateAudio();}
+    if(target.id==='undo'&&renderer.canUndo) {
+      renderer.undo();
+      if(undo.disabled)art.focus({preventScroll:true});
+      announce('Drawing change undone.');
+    }
+    if(target.id==='clear'&&renderer.hasStrokes) {
+      renderer.clear();
+      undo.focus({preventScroll:true});
+      announce('Drawing cleared. Undo is available.');
+    }
     if(target.id==='theme') {
       theme=theme==='light'?'dark':'light';
       app.dataset.theme=theme;
@@ -216,40 +242,75 @@ const readyRoute=()=>{
     observer.observe($('.lockup img'));
   } else {
     const marker=$('.brush-marker');
-    let pointer, start, lastStroke=0, x=.5,y=.5, shaping=false;
-    const point=event=>{
-      const rect=art.getBoundingClientRect();
-      return [Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))];
-    };
+    const directions={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+    const keyboardPressure=.55;
+    let pointer=null, pressure=keyboardPressure, x=.5, y=.5, shaping=false;
+    const clamp=value=>Math.min(1,Math.max(0,value));
+    const position=(event,rect=art.getBoundingClientRect())=>[
+      clamp((event.clientX-rect.left)/rect.width),
+      clamp((event.clientY-rect.top)/rect.height)
+    ];
+    const brushPressure=event=>event.pressure>0&&event.pointerType!=='mouse'?clamp(event.pressure):keyboardPressure;
+    function finishKeyboardStroke() {
+      if(!shaping)return;
+      routeRenderer.endStroke();
+      shaping=false;
+    }
+    function finishPointerStroke() {
+      if(pointer===null)return;
+      const captured=pointer;
+      pointer=null;
+      routeRenderer.endStroke();
+      routeRenderer.move(x,y,0);
+      if(art.hasPointerCapture(captured))art.releasePointerCapture(captured);
+    }
     listen(art,'pointerdown',event=>{
-      if(pointer!==undefined||event.button!==0) return;
+      if(pointer!==null||event.button!==0)return;
+      finishKeyboardStroke();
+      marker.hidden=true;
       pointer=event.pointerId;
-      [x,y]=point(event);
-      start={x,y,time:performance.now(),moved:false};
+      [x,y]=position(event);
+      pressure=brushPressure(event);
       art.setPointerCapture(pointer);
-      renderer.move(x,y,.75);
+      routeRenderer.move(x,y,0);
+      routeRenderer.beginStroke(x,y,pressure);
     });
     listen(art,'pointermove',event=>{
-      if(pointer!==undefined&&pointer!==event.pointerId) return;
-      [x,y]=point(event);
-      if(start&&Math.hypot(start.x-x,start.y-y)>.012) start.moved=true;
-      renderer.move(x,y,start?1.8:.55);
-      if(start?.moved&&performance.now()-lastStroke>65) {
-        renderer.pulse(x,y,.48);
-        lastStroke=performance.now();
+      if(pointer===event.pointerId) {
+        const rect=art.getBoundingClientRect();
+        const samples=event.getCoalescedEvents?.();
+        for(const sample of samples?.length?samples:[event]) {
+          [x,y]=position(sample,rect);
+          pressure=brushPressure(sample);
+          routeRenderer.extendStroke(x,y,pressure);
+        }
+      } else if(pointer===null&&!shaping&&event.pointerType!=='touch') {
+        [x,y]=position(event);
+        marker.hidden=true;
+        routeRenderer.move(x,y,.5);
       }
     });
     function release(event) {
       if(event.pointerId!==pointer) return;
-      if(event.type==='pointerup'&&!start.moved&&performance.now()-start.time<350) renderer.pulse(x,y,1.05);
-      renderer.move(x,y,0);
-      pointer=undefined;
-      start=null;
+      if(event.type==='pointerup') {
+        const [endX,endY]=position(event);
+        if(endX!==x||endY!==y)routeRenderer.extendStroke(endX,endY,pressure);
+        x=endX;
+        y=endY;
+      }
+      finishPointerStroke();
     }
     for(const name of ['pointerup','pointercancel','lostpointercapture']) listen(art,name,release);
-    listen(art,'pointerleave',()=>{if(!start)renderer.move(x,y,0);});
+    listen(art,'pointerleave',()=>{if(pointer===null&&!shaping)routeRenderer.move(x,y,0);});
     listen(art,'focus',()=>{if(art.matches(':focus-visible'))showBrush();});
-    listen(art,'blur',()=>{marker.hidden=true;shaping=false;if(!start)renderer.move(x,y,0);});
+    function clearBrush() {
+      finishKeyboardStroke();
+      finishPointerStroke();
+      routeRenderer.move(x,y,0);
+      marker.hidden=true;
+    }
+    listen(art,'blur',clearBrush);
+    listen(window,'blur',clearBrush);
     function showBrush() {
       marker.style.left=x*100+'%';
       marker.style.top=y*100+'%';
@@ -257,33 +318,52 @@ const readyRoute=()=>{
       marker.classList.toggle('shaping',shaping);
     }
     listen(art,'keydown',event=>{
-      const arrows={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
-      if(!arrows[event.key]&&event.key!==' '&&event.key!=='Enter')return;
-      event.preventDefault();
-      if(arrows[event.key]) {
-        const [dx,dy]=arrows[event.key];
-        x=Math.min(.97,Math.max(.03,x+dx*.035));
-        y=Math.min(.97,Math.max(.03,y+dy*.045));
-        renderer.move(x,y,shaping?1.8:.48);
-        if(shaping)renderer.pulse(x,y,.48);
+      if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='z') {
+        event.preventDefault();
+        if(!event.repeat&&routeRenderer.canUndo) {
+          finishKeyboardStroke();
+          finishPointerStroke();
+          routeRenderer.undo();
+          announce('Drawing change undone.');
+          showBrush();
+        }
+        return;
       }
-      if(event.key===' ')renderer.pulse(x,y,1.05);
+      if(pointer!==null||event.altKey||event.ctrlKey||event.metaKey)return;
+      const direction=directions[event.key];
+      if(!direction&&event.key!==' '&&event.key!=='Enter')return;
+      event.preventDefault();
+      if(direction) {
+        const [dx,dy]=direction;
+        const step=event.shiftKey?1:4;
+        const rect=art.getBoundingClientRect();
+        x=clamp(x+dx*step/rect.width);
+        y=clamp(y+dy*step/rect.height);
+        if(shaping)routeRenderer.extendStroke(x,y,keyboardPressure);
+        else routeRenderer.move(x,y,.45);
+      }
+      if(event.key===' '&&!event.repeat) {
+        if(shaping)routeRenderer.extendStroke(x,y,keyboardPressure);
+        else {
+          routeRenderer.beginStroke(x,y,keyboardPressure);
+          routeRenderer.endStroke();
+        }
+      }
       if(event.key==='Enter'&&!event.repeat) {
-        shaping=!shaping;
-        renderer.move(x,y,shaping?1.8:0);
+        if(shaping)finishKeyboardStroke();
+        else {
+          routeRenderer.move(x,y,0);
+          routeRenderer.beginStroke(x,y,keyboardPressure);
+          shaping=true;
+        }
       }
       showBrush();
     });
     const wave=$('#wave');
     const pen=wave.getContext('2d');
-    function updateFrame(now) {
+    function updateFrame() {
       animation=requestAnimationFrame(updateFrame);
       if(document.hidden)return;
-      if(start&&!start.moved&&now-start.time>=350) {
-        const force=Math.min(2.4, .75+(now-start.time)/600);
-        renderer.move(x,y,force);
-        if(now-lastStroke>280) {renderer.pulse(x,y,force*.40);lastStroke=now;}
-      }
       const {values,samples}=player.read();
       values.forEach((value,i)=>measured[i]=Math.min(1,value*sensitivity));
       pen.clearRect(0,0,wave.width,wave.height);

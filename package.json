@@ -1,1 +1,1 @@
-{"name":"muse-flow","private":true,"type":"module","scripts":{"dev":"node server.mjs","build":"node build.mjs","test":"node --test"}}
+{"name":"muse-flow","private":true,"type":"module","scripts":{"dev":"node server.mjs","build":"node build.mjs","build:offline":"node build-offline.mjs","test":"node --test"}}

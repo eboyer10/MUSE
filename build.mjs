@@ -2,7 +2,7 @@ import { cp, mkdir, readdir } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 
 const modules = (await readdir('src')).filter(name => name.endsWith('.js'));
-for (const path of ['server.mjs', ...modules.map(name => 'src/' + name)]) {
+for (const path of ['server.mjs', 'build-offline.mjs', ...modules.map(name => 'src/' + name)]) {
   execFileSync(process.execPath, ['--check', path], {stdio: 'inherit'});
 }
 await mkdir('dist', {recursive: true});

@@ -108,8 +108,11 @@ h1 { font: italic 400 clamp(22px, 2.1vw, 36px)/1.2 var(--serif); margin: 0 0 32p
 .world span { z-index: 1; padding: 0 5px 7%; text-align: center; text-transform: uppercase; letter-spacing: .37em; font-size: clamp(11px, 1.1vw, 19px); }
 .studio { height: 100vh; height: 100dvh; position: relative; overflow: hidden; background: #f4dce2; }
 .studio[data-theme="dark"] { background: #140c22; }
-.studio #art { touch-action: none; }
+.studio #art { touch-action: none; cursor: crosshair; }
 .studio #art:focus-visible { outline-offset: -4px; }
+.draw-hint { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: max-content; max-width: 88%; margin: 0; padding: 10px 16px; border: 1px solid var(--line); border-radius: 100px; background: var(--surface); color: var(--ink); font-size: 13px; text-align: center; pointer-events: none; }
+.keyboard-hint, #art:focus-visible ~ .draw-hint .pointer-hint { display: none; }
+#art:focus-visible ~ .draw-hint .keyboard-hint { display: inline; }
 .brush-marker { position: absolute; width: 24px; height: 24px; transform: translate(-50%,-50%); border: 2px solid #fff4ea; box-shadow: 0 0 0 2px #442445; border-radius: 50%; pointer-events: none; }
 .brush-marker.shaping { background: #d8afe283; }
 .static #art { visibility: hidden; }
@@ -135,6 +138,7 @@ h1 { font: italic 400 clamp(22px, 2.1vw, 36px)/1.2 var(--serif); margin: 0 0 32p
 .transport {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: clamp(6px, 1vw, 18px);
   min-height: clamp(56px, 4.6vw, 78px);
   border-radius: 100px;
@@ -145,11 +149,12 @@ h1 { font: italic 400 clamp(22px, 2.1vw, 36px)/1.2 var(--serif); margin: 0 0 32p
 .track { display: grid; gap: 3px; min-width: 60px; width: clamp(73px, 16vw, 280px); }
 .track span { font: 400 clamp(16px,1.37vw,23px)/1 var(--serif); }
 .track small { text-transform: uppercase; font-size: 10px; letter-spacing: .18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#wave { width: clamp(42px, 11vw, 180px); height: 24px; }
+#wave { min-width: 20px; width: clamp(42px, 11vw, 180px); height: 24px; }
 .time { font: 11px/1.2 system-ui,sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; padding-inline: 7px; }
 input[type="range"] { accent-color: var(--primary); min-height: 34px; cursor: pointer; }
-#volume { width: clamp(31px, 7vw, 120px); }
+#volume { min-width: 31px; width: clamp(31px, 7vw, 120px); }
 .tools .icon-button { width: clamp(44px, 4.15vw, 69px); height: clamp(44px, 4.15vw, 69px); }
+.tools :is(#undo, #clear):disabled { cursor: default; box-shadow: none; opacity: .6; }
 [data-theme="dark"] .tools .icon-button {
   width: clamp(44px, 3.4vw, 56px);
   height: clamp(44px, 3.4vw, 56px);
@@ -221,13 +226,21 @@ input[type="range"] { accent-color: var(--primary); min-height: 34px; cursor: po
   .lockup { padding-top: 76px; }
   #worlds { grid-template-columns: 1fr; gap: 13px; padding: 0 5% 5%; }
   .world span { font-size: 15px; }
+}
+@media (max-width: 800px) {
   .dock { flex-direction: column-reverse; gap: 9px; bottom: max(12px, env(safe-area-inset-bottom)); }
-  .tools { align-self: end; gap: 8px; }
+  .tools { align-self: end; gap: 6px; }
   .transport { align-self: stretch; justify-content: space-between; }
   .track { width: auto; max-width: 31%; }
   #wave { flex: 1; min-width: 20px; max-width: 80px; }
   #volume { width: clamp(32px, 13vw, 75px); }
   .panel:not(.upper) { left: 3.2%; width: auto; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 118px); }
+}
+@media (max-width: 374px) {
+  .transport { gap: 4px; padding-inline: 7px; }
+  .time { padding-inline: 3px; }
+  [data-theme="dark"] .tools #save { min-width: 44px; padding: 0; }
+  [data-theme="dark"] .tools #save::before { content: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }

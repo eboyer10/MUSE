@@ -5,7 +5,7 @@ const worlds = ['flow', 'eden', 'cosmos', 'aura'];
 const routes = new Set(['/', ...worlds.map(world => '/' + world)]);
 const files = new Set([
   'index.html',
-  ...['app.js', 'audio.js', 'flow.js', 'flow-2d.js', 'world.js', 'style.css'].map(name => 'src/' + name),
+  ...['app.js', 'audio.js', 'flow.js', 'flow-2d.js', 'world.js', 'world-brushes.js', 'style.css'].map(name => 'src/' + name),
   ...['wordmark-reference-extracted.png', 'wordmark-ivory.png', 'hero-left.webp', 'hero-right.webp'].map(name => 'assets/' + name),
   ...worlds.map(world => 'assets/' + world + '.webp'),
   ...['home', 'flow-light', 'flow-dark', 'eden', 'cosmos', 'aura'].map(scene => 'assets/scene-' + scene + '.webp')
