@@ -68,7 +68,7 @@ export function createWorld(canvas, {
   if(pen&&world==='home')return paintHome(canvas,pen,asset,fallback);
   fallback?.(!pen);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const state={dark:false,speed:1,texture:.75,palette:0,custom:[-1,0,0]};
+  const state={dark:false,speed:1,texture:.75,width:1,palette:0,custom:[-1,0,0]};
   const drawing=drawings.get(world)??{strokes:[],history:[],time:0,nextId:1};
   drawings.set(world,drawing);
   let active, animation, last, dirty=true, disposed=false;
@@ -127,7 +127,7 @@ export function createWorld(canvas, {
 
     if(!saving&&brush.strength>.025){
       const x=brush.x*width,y=brush.y*height;
-      const radius=Math.max(2.5,Math.min(width,height)*.009);
+      const radius=Math.max(2.5,Math.min(width,height)*.009*state.width);
       context.beginPath();
       context.arc(x,y,radius,0,2*Math.PI);
       context.lineWidth=Math.max(.7,radius*.10);
@@ -194,6 +194,7 @@ export function createWorld(canvas, {
       active={
         id, born:drawing.time, seed:(id*.61803398875)%1, closed:false,
         palette:state.palette,
+        width:state.width,
         color:state.custom[0]<0?null:state.custom.map(channel=>Math.round(channel*255)),
         points:[point(x,y,pressure)]
       };

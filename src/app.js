@@ -33,10 +33,11 @@ const worldsAnchor=url=>url.hash==='#worlds'&&!worldAt(url);
 const app=document.querySelector('#app');
 const player=createPlayer();
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-const artworkSettings={speed:1,texture:.75,palette:0,custom:[-1,0,0]};
-const defaults={speed:1,texture:.75,energy:1};
+const effectDefaults={speed:1,texture:.75,width:1};
+const artworkSettings={...effectDefaults,palette:0,custom:[-1,0,0]};
+const defaultSensitivity=1;
 const measured=new Float32Array(3);
-let theme='light', sensitivity=1, renderer, teardown=()=>{};
+let theme='light', sensitivity=defaultSensitivity, renderer, teardown=()=>{};
 try { if(localStorage.getItem('muse-theme')==='dark') theme='dark'; } catch {}
 const clock=time=>Number.isFinite(time)?Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0'):'–:––';
 const readyRoute=()=>{
@@ -99,7 +100,13 @@ const readyRoute=()=>{
     activePanel=null;
     trigger=null;
   }
-  const range=(id,label,min,max,step,value)=>'<label class="range" for="'+id+'"><span>'+label+'</span><output for="'+id+'">'+Math.round(value*100)+'%</output><input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></label>';
+  function range(id,label,min,max,step,value,description='') {
+    const valueText=Math.round(value*100)+'%';
+    const descriptionAttribute=description?' aria-description="'+description+'"':'';
+    return '<label class="range" for="'+id+'"><span>'+label+'</span><output for="'+id+'" aria-hidden="true">'+valueText+
+      '</output><input id="'+id+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+
+      '" aria-valuetext="'+valueText+'"'+descriptionAttribute+'></label>';
+  }
   function renderPanel(name,focus=true) {
     panelNode.classList.toggle('upper',name==='sound'||name==='menu');
     panelNode.innerHTML='<h2>'+name[0].toUpperCase()+name.slice(1)+'</h2>';
@@ -108,7 +115,9 @@ const readyRoute=()=>{
       panelNode.innerHTML+='<nav aria-label="Menu"><a href="'+routeHref('home')+'"'+(!studio?' aria-current="page"':'')+'>Home</a>'+links+'<a href="'+routeHref('worlds')+'">Explore the worlds</a></nav>';
     }
     if(name==='sound') panelNode.innerHTML+='<p class="sound-track"></p><button id="panel-play"></button><button id="pick">Choose audio file</button><button id="demo">Use ambient demo</button>';
-    if(name==='effects') panelNode.innerHTML+=range('texture','Texture',0,1,.01,artworkSettings.texture)+range('speed','Movement speed',0,2,.01,artworkSettings.speed);
+    if(name==='effects') panelNode.innerHTML+=range('texture','Texture',0,1,.01,artworkSettings.texture)+
+      range('speed','Movement speed',0,2,.01,artworkSettings.speed)+
+      range('width','Brush width',.15,1.5,.05,artworkSettings.width,'Applies to new strokes.');
     if(name==='energy') panelNode.innerHTML+=range('energy','Audio sensitivity',0,2,.01,sensitivity);
     if(name==='color') panelNode.innerHTML+='<div class="swatches">'+[['Orchid','#ba7abb',0],['Twilight','#778ed8',2],['Rose','#d696ae',4]].map(([label,color,value])=>'<button class="swatch" data-palette="'+value+'" style="--swatch:'+color+'" aria-label="'+label+'" aria-pressed="'+(artworkSettings.custom[0]<0&&artworkSettings.palette===value)+'"></button>').join('')+'</div><label class="custom">Custom color <input id="custom" type="color" value="'+(artworkSettings.custom[0]<0?'#ba7abb':'#'+artworkSettings.custom.map(value=>Math.round(value*255).toString(16).padStart(2,'0')).join(''))+'"></label>';
     if(['effects','energy','color'].includes(name)) panelNode.innerHTML+='<button id="reset">Reset '+name+'</button>';
@@ -160,9 +169,9 @@ const readyRoute=()=>{
       syncArtwork();
     }
     if(target.id==='reset') {
-      if(activePanel==='effects') Object.assign(artworkSettings,{speed:defaults.speed,texture:defaults.texture});
+      if(activePanel==='effects') Object.assign(artworkSettings,effectDefaults);
       if(activePanel==='color') Object.assign(artworkSettings,{palette:0,custom:[-1,0,0]});
-      if(activePanel==='energy') sensitivity=defaults.energy;
+      if(activePanel==='energy') sensitivity=defaultSensitivity;
       syncArtwork();
       renderPanel(activePanel,false);
       $('#reset').focus();
@@ -189,14 +198,17 @@ const readyRoute=()=>{
   listen(app,'input',event=>{
     const {id,value}=event.target;
     if(id==='volume') {player.element.volume=Number(value);player.element.muted=false;updateAudio();}
-    if(id in artworkSettings && ['texture','speed'].includes(id)) artworkSettings[id]=Number(value);
+    if(['texture','speed','width'].includes(id)) artworkSettings[id]=Number(value);
     if(id==='energy') sensitivity=Number(value);
     if(id==='custom') {
       artworkSettings.custom=value.slice(1).match(/../g).map(hex=>parseInt(hex,16)/255);
       panelNode.querySelectorAll('.swatch').forEach(swatch=>swatch.setAttribute('aria-pressed','false'));
     }
     const output=event.target.parentElement.querySelector('output');
-    if(output) output.value=Math.round(Number(value)*100)+'%';
+    if(output) {
+      output.value=Math.round(Number(value)*100)+'%';
+      event.target.setAttribute('aria-valuetext',output.value);
+    }
     syncArtwork();
   });
   listen($('#file'),'change',async event=>{

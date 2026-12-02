@@ -94,6 +94,7 @@ function smoothPath(ctx,points,offset=null,reverse=false) {
 
 function tracePoints(stroke,width,height,view,world) {
   const edge=Math.min(width,height);
+  const brushWidth=stroke.width??1;
   const phase=stroke.seed*tau;
   const t=view.time;
   const points=stroke.points;
@@ -107,17 +108,18 @@ function tracePoints(stroke,width,height,view,world) {
     const windY=Math.cos(x/edge*4.03-t*.64+phase*.38)+Math.sin(y/edge*3.5+t*.51+phase)*.36;
     let weight=stroke.closed?1:.25+.75*(1-index/Math.max(1,points.length-1));
     if(isTap)weight=1;
-    const amp=edge*(.021+view.audio[0]*.019)*drift*weight;
+    const amp=edge*(.021+view.audio[0]*.019)*drift*weight*Math.sqrt(brushWidth);
     gesture.push({x:x+windX*amp,y:y+windY*amp,p:p.pressure});
   }
   if(isTap&&world==='flow'){
     const [origin]=gesture;
+    const nib=edge*brushWidth;
     for(let index=0;index<20;index++) {
       const u=index/19;
       const angle=(u-.5)*3.1;
-      const radius=edge*(.060+.02*view.audio[0])*Math.sin(u*Math.PI);
-      const x=Math.cos(angle+phase)*radius+(u-.5)*edge*.106*Math.cos(phase+.6);
-      const y=Math.sin(angle+phase)*radius+(u-.5)*edge*.106*Math.sin(phase+.6);
+      const radius=nib*(.060+.02*view.audio[0])*Math.sin(u*Math.PI);
+      const x=Math.cos(angle+phase)*radius+(u-.5)*nib*.106*Math.cos(phase+.6);
+      const y=Math.sin(angle+phase)*radius+(u-.5)*nib*.106*Math.sin(phase+.6);
       if(index===0)gesture[0]={x:origin.x+x,y:origin.y+y,p:origin.p};
       else gesture.push({x:origin.x+x,y:origin.y+y,p:origin.p});
     }
@@ -144,7 +146,8 @@ function filament(ctx,points,offset,paint,width){
 function ribbon(ctx,points,edge,colors,stroke,view){
   const [main,accent]=colors;
   const length=points.at(-1).distance||1;
-  const span=edge*(stroke.points.length===1?.019:.043)*(1+view.audio[0]*.40);
+  const nib=edge*(stroke.width??1);
+  const span=nib*(stroke.points.length===1?.019:.043)*(1+view.audio[0]*.40);
   const swell=p=> {
     const u=p.distance/length;
     const taper=.012+Math.sin(u*Math.PI)**.45;
@@ -186,16 +189,16 @@ function ribbon(ctx,points,edge,colors,stroke,view){
     const shift=(index/(threads-1)-.51)*1.67;
     const halo=index%5===0;
     filament(ctx,points,p=>curl(p)+swell(p)*(shift+.20*Math.sin(p.distance/edge*23+index*.38-view.time*.68)),
-      rgba(halo?gold:pearl,halo?.60:.18+random(index+6)*.21),Math.max(.42,edge*(halo?.00144:.00067)));
+      rgba(halo?gold:pearl,halo?.60:.18+random(index+6)*.21),Math.max(.25,nib*(halo?.00144:.00067)));
   }
   filament(ctx,points,p=>curl(p)+swell(p)*(1.43+.62*Math.sin(p.distance/edge*9.5+stroke.seed*6-view.time*.51)),
-    rgba(pearl,.29),Math.max(.45,edge*.001));
+    rgba(pearl,.29),Math.max(.28,nib*.001));
   const count=Math.min(50,Math.round(length/edge*24*(.32+view.texture)+view.audio[2]*26));
   for(let index=0;index<count;index++){
     const u=random(index+stroke.seed*111);
     const p=points[Math.min(points.length-1,Math.floor(u*points.length))];
     const shift=(random(index+422)-.5)*swell(p)*2.65;
-    const dot=edge*(.0008+random(index+153)**5*.002);
+    const dot=nib*(.0008+random(index+153)**5*.002);
     const flicker=.59+.41*Math.sin(view.time*(.65+random(index)*1.5)+index);
     ctx.fillStyle=rgba(index%3===0?pearl:gold,.68*flicker);
     ctx.fillRect(p.x+p.nx*shift,p.y+p.ny*shift,dot,dot);
@@ -263,39 +266,40 @@ function stamps(points,interval,callback) {
 }
 
 function garden(ctx,points,edge,colors,stroke,view) {
+  const nib=edge*(stroke.width??1);
   const mature=(.72+.28*Math.min(1,view.age*.73))*(1+view.audio[0]*.18);
   const sway=view.time*.56;
   const [main,accent]=colors;
   const origin=points[0];
   if(points.length===1){
-    flower(ctx,origin.x,origin.y,edge*.073*mature*(.72+origin.p*.66),
+    flower(ctx,origin.x,origin.y,nib*.073*mature*(.72+origin.p*.66),
       stroke.seed*tau,colors,stroke.seed,sway);
     return;
   }
-  filament(ctx,points,null,rgba([108,145,92],.88),Math.max(1.1,edge*.0034));
-  filament(ctx,points,point=>edge*.0015*point.p,rgba([214,219,138],.64),Math.max(.45,edge*.0011));
+  filament(ctx,points,null,rgba([108,145,92],.88),Math.max(.42,nib*.0034));
+  filament(ctx,points,point=>nib*.0015*point.p,rgba([214,219,138],.64),Math.max(.28,nib*.0011));
   stamps(points,edge*.037,(point,index)=>{
     const side=index%2===0?1:-1;
     const tangent=Math.atan2(-point.nx,point.ny);
     const rustle=Math.sin(sway+index*.84+stroke.seed*7)*(.23+view.audio[1]*.28);
-    const length=edge*(.030+random(index+stroke.seed*51)*.023)*(.67+point.p*.65)*mature;
+    const length=nib*(.030+random(index+stroke.seed*51)*.023)*(.67+point.p*.65)*mature;
     petal(ctx,point.x,point.y,tangent+side*(.95+rustle),length,length*.38,
       blend([154,184,119],accent,.33),[86,128,85],side*.28);
     if(index%3===0) {
       const nx=point.x+point.nx*side*length*.67,ny=point.y+point.ny*side*length*.67;
-      const bud=edge*(.025+random(index+23)*.027)*mature;
+      const bud=nib*(.025+random(index+23)*.027)*mature;
       ctx.beginPath();
       ctx.moveTo(point.x,point.y);
       ctx.quadraticCurveTo(point.x+point.nx*side*length*.23,point.y+point.ny*side*length*.46,nx,ny);
       ctx.strokeStyle=rgba([155,176,110],.71);
-      ctx.lineWidth=Math.max(.6,edge*.0018);
+      ctx.lineWidth=Math.max(.32,nib*.0018);
       ctx.stroke();
       flower(ctx,nx,ny,bud,tangent+side*.71,colors,stroke.seed+index*.33,sway);
     }
     if(index%2===0&&view.texture>.13){
       ctx.fillStyle=rgba(gold,.31+view.texture*.4);
-      const drift=edge*(.017+view.audio[2]*.030)*Math.sin(index*2.4+sway);
-      const dot=Math.max(.6,edge*.00185);
+      const drift=nib*(.017+view.audio[2]*.030)*Math.sin(index*2.4+sway);
+      const dot=Math.max(.38,nib*.00185);
       ctx.fillRect(point.x+point.nx*drift,point.y+point.ny*drift,dot,dot);
     }
   });
@@ -318,18 +322,19 @@ function star(ctx,x,y,radius,color,alpha){
 function nightSky(ctx,points,edge,colors,stroke,view){
   const [main,accent]=colors;
   const t=view.time;
+  const nib=edge*(stroke.width??1);
   if(points.length>1) {
     for(let layer=0;layer<14;layer++){
-      const width=edge*(.157-layer*.010+view.audio[0]*.026);
-      filament(ctx,points,p=>edge*.015*Math.sin(p.distance/edge*12+layer*.14+t*.66),
+      const width=nib*(.157-layer*.010+view.audio[0]*.026);
+      filament(ctx,points,p=>nib*.015*Math.sin(p.distance/edge*12+layer*.14+t*.66),
         rgba(blend(main,accent,layer/16),.022+layer*.0034),width);
     }
-    filament(ctx,points,p=>edge*.015*Math.sin(p.distance/edge*16+t*.64),
-      rgba(blend(main,pearl,.47),.39),Math.max(.65,edge*.0013));
+    filament(ctx,points,p=>nib*.015*Math.sin(p.distance/edge*16+t*.64),
+      rgba(blend(main,pearl,.47),.39),Math.max(.35,nib*.0013));
   }
   stamps(points,edge*.044,(point,index)=>{
     const rhythm=Math.sin(t*.84+index*1.71+stroke.seed*9);
-    const radius=edge*(.025+.029*point.p+view.audio[1]*.013)*(.71+random(index+77)*.64);
+    const radius=nib*(.025+.029*point.p+view.audio[1]*.013)*(.71+random(index+77)*.64);
     const side=Math.sin(index*2.12+stroke.seed*tau)*radius*.63;
     softLight(ctx,point.x+point.nx*side,point.y+point.ny*side,radius*1.83,radius*1.18,
       blend(main,accent,random(index+31)),.41+rhythm*.11);
@@ -339,9 +344,9 @@ function nightSky(ctx,points,edge,colors,stroke,view){
       const angle=random(id+61)*tau+t*.19;
       const distance=radius*Math.sqrt(random(id+7))*(points.length===1?1.58:1);
       const x=point.x+Math.cos(angle)*distance,y=point.y+Math.sin(angle)*distance;
-      const dot=edge*(.0010+random(id+2)**4*.0034);
+      const dot=nib*(.0010+random(id+2)**4*.0034);
       const pulse=.54+.46*Math.cos(t*(.62+random(id+115))+id*2.3);
-      if(spark===0||dot>edge*.0036)star(ctx,x,y,dot*1.65,pearl,.65+pulse*.32);
+      if(spark===0||dot>nib*.0036)star(ctx,x,y,dot*1.65,pearl,.65+pulse*.32);
       else{
         ctx.fillStyle=rgba(blend(main,pearl,.50),.24+pulse*.60);
         ctx.fillRect(x,y,dot,dot);
@@ -361,36 +366,37 @@ function orbitLoop(ctx,x,y,major,minor,angle,color,alpha,width){
 function aura(ctx,points,edge,colors,stroke,view) {
   const [main,accent]=colors;
   const t=view.time;
+  const nib=edge*(stroke.width??1);
   if(points.length===1) {
     const [point]=points;
-    const radius=edge*.082*(.61+.39*Math.min(1,view.age))*(.81+point.p*.42);
+    const radius=nib*.082*(.61+.39*Math.min(1,view.age))*(.81+point.p*.42);
     flower(ctx,point.x,point.y,radius,-Math.PI/2+t*.052,colors,stroke.seed,t,true);
     for(let index=0;index<3;index++) {
       const size=radius*(.76+index*.26+.051*Math.sin(t*.9+index));
       orbitLoop(ctx,point.x,point.y,size,size*(.93-index*.14),t*.12,
-        index===1?accent:gold,.60-index*.11,Math.max(.43,edge*.00099));
+        index===1?accent:gold,.60-index*.11,Math.max(.25,nib*.00099));
     }
     return;
   }
   for(let layer=0;layer<4;layer++){
-    filament(ctx,points,p=>Math.sin(p.distance/edge*19+layer*.68-t*.7)*edge*.014,
+    filament(ctx,points,p=>Math.sin(p.distance/edge*19+layer*.68-t*.7)*nib*.014,
       rgba(layer<2?main:pearl,layer===0?.16:layer===1?.28:.66),
-      Math.max(.52,edge*[.014,.006,.00145,.00076][layer]));
+      Math.max(.30,nib*[.014,.006,.00145,.00076][layer]));
   }
   stamps(points,edge*.034,(point,index)=>{
     const rhythm=Math.sin(t*.82+index*.81);
     const tangent=Math.atan2(-point.nx,point.ny);
-    const size=edge*(.018+.013*point.p+.008*rhythm+view.audio[0]*.011)*(.75+random(index+71)*.53);
+    const size=nib*(.018+.013*point.p+.008*rhythm+view.audio[0]*.011)*(.75+random(index+71)*.53);
     for(let arc=0;arc<2;arc++){
       const twist=t*.28+index*.54+arc*Math.PI/2+view.audio[1]*.47;
       const x=point.x+point.nx*size*.22*Math.sin(twist);
       const y=point.y+point.ny*size*.22*Math.sin(twist);
       orbitLoop(ctx,x,y,size,size*(.28+Math.abs(Math.sin(twist))*.28),
-        tangent+Math.sin(twist)*.97,arc?accent:gold,.74-arc*.26,Math.max(.43,edge*.0011));
+        tangent+Math.sin(twist)*.97,arc?accent:gold,.74-arc*.26,Math.max(.25,nib*.0011));
     }
     if(index%4===0) {
       softLight(ctx,point.x,point.y,size*1.18,size*.96,main,.38);
-      star(ctx,point.x,point.y,Math.max(1.2,edge*.003),pearl,.79);
+      star(ctx,point.x,point.y,Math.max(.56,nib*.003),pearl,.79);
     }
   });
 }
